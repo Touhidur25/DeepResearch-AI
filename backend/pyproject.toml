@@ -1,0 +1,18 @@
+
+[project]
+name = "deepresearch-ai-backend"
+version = "0.1.0"
+description = "Backend for DeepResearch AI - Autonomous Research and Intelligence Platform"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "alembic",
+    "fastapi",
+    "httpx",
+    "psycopg[binary]",
+    "pydantic-settings",
+    "python-dotenv",
+    "redis",
+    "sqlalchemy",
+    "structlog",
+    "uvicorn[standard]",
+]
