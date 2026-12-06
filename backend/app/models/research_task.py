@@ -34,12 +34,16 @@ class ResearchTask(Base):
             name="ck_research_tasks_output_language",
         ),
         CheckConstraint(
-            "status IN ('pending', 'running', 'completed', 'failed', 'cancelled')",
+            "status IN ('pending', 'queued', 'running', 'completed', 'failed', 'cancelled')",
             name="ck_research_tasks_status",
         ),
         CheckConstraint(
             "max_sources BETWEEN 1 AND 100",
             name="ck_research_tasks_max_sources",
+        ),
+        CheckConstraint(
+            "progress BETWEEN 0 AND 100",
+            name="ck_research_tasks_progress",
         ),
     )
 
@@ -102,6 +106,13 @@ class ResearchTask(Base):
         index=True,
     )
 
+    progress: Mapped[int] = mapped_column(
+        Integer,
+        default=0,
+        server_default="0",
+        nullable=False,
+    )
+
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
         server_default=func.now(),
@@ -121,5 +132,6 @@ class ResearchTask(Base):
             f"id={self.id}, "
             f"topic={self.topic}, "
             f"project_id={self.project_id}, "
-            f"status={self.status})>"
+            f"status={self.status}, "
+            f"progress={self.progress})>"
         )

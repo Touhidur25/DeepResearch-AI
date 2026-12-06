@@ -22,6 +22,9 @@ app = FastAPI(
     description="Autonomous AI-powered Research and Intelligence Platform",
     debug=settings.DEBUG,
     lifespan=lifespan,
+    swagger_ui_parameters={
+        "persistAuthorization": True,
+    },
 )
 
 

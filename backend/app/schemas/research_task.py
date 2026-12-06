@@ -8,6 +8,7 @@ from pydantic import (
     ConfigDict,
     Field,
     field_validator,
+    model_validator,
 )
 
 
@@ -24,6 +25,7 @@ ResearchLanguage = Literal["english", "bangla"]
 
 ResearchTaskStatus = Literal[
     "pending",
+    "queued",
     "running",
     "completed",
     "failed",
@@ -97,6 +99,26 @@ class ResearchTaskUpdate(BaseModel):
         max_length=5000,
     )
 
+    @model_validator(mode="before")
+    @classmethod
+    def reject_null_required_fields(cls, data):
+        if isinstance(data, dict):
+            non_nullable_fields = (
+                "topic",
+                "depth",
+                "mode",
+                "output_language",
+                "max_sources",
+            )
+
+            for field in non_nullable_fields:
+                if field in data and data[field] is None:
+                    raise ValueError(
+                        f"{field} cannot be null."
+                    )
+
+        return data
+
     @field_validator("topic")
     @classmethod
     def validate_topic(cls, value: str | None) -> str | None:
@@ -136,6 +158,7 @@ class ResearchTaskResponse(BaseModel):
     max_sources: int
     additional_instructions: str | None
     status: ResearchTaskStatus
+    progress: int
     created_at: datetime
     updated_at: datetime
 

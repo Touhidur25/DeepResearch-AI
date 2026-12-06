@@ -9,6 +9,12 @@ from app.api.v1.routes.research_projects import (
 from app.api.v1.routes.research_tasks import (
     router as research_tasks_router,
 )
+from app.api.v1.routes.research_task_events import (
+    router as research_task_events_router,
+)
+from app.api.v1.routes.research_task_lifecycle import (
+    router as research_task_lifecycle_router,
+)
 from app.api.v1.routes.users import router as users_router
 
 
@@ -19,3 +25,5 @@ api_router.include_router(auth_router)
 api_router.include_router(users_router)
 api_router.include_router(research_projects_router)
 api_router.include_router(research_tasks_router)
+api_router.include_router(research_task_events_router)
+api_router.include_router(research_task_lifecycle_router)
