@@ -1,4 +1,3 @@
-
 from functools import lru_cache
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -20,6 +19,10 @@ class Settings(BaseSettings):
 
     GROQ_API_KEY: str = ""
     TAVILY_API_KEY: str = ""
+
+    JWT_SECRET_KEY: str = "development-only-change-this-secret-key"
+    JWT_ALGORITHM: str = "HS256"
+    ACCESS_TOKEN_EXPIRE_MINUTES: int = 30
 
     model_config = SettingsConfigDict(
         env_file=".env",
