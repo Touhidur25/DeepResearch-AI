@@ -6,6 +6,9 @@ from app.agents.evidence_confidence_analyzer import (
     analyze_evidence_confidence,
 )
 from app.agents.extractor import extract_research_sources
+from app.agents.hypothesis_generator import (
+    generate_research_hypotheses,
+)
 from app.agents.knowledge_graph_extractor import (
     extract_knowledge_graph,
 )
@@ -137,6 +140,12 @@ def initialize_research(
         "knowledge_relationships": [],
         "knowledge_entity_count": 0,
         "knowledge_relationship_count": 0,
+
+        # Hypothesis Generation
+        "hypotheses": [],
+        "hypothesis_count": 0,
+        "overall_hypothesis_assessment": "",
+        "hypothesis_generation_limitations": [],
 
         "report": "",
         "citations": [],
@@ -324,4 +333,25 @@ def extract_research_knowledge_graph(
         ],
         "progress": 100,
         "current_stage": "knowledge_graph_extraction_completed",
+    }
+
+
+def generate_research_hypotheses_node(
+    state: ResearchState,
+) -> dict:
+    """Generate evidence-grounded research hypotheses."""
+
+    hypothesis_result = generate_research_hypotheses(state)
+
+    return {
+        "hypotheses": hypothesis_result["hypotheses"],
+        "hypothesis_count": hypothesis_result["hypothesis_count"],
+        "overall_hypothesis_assessment": hypothesis_result[
+            "overall_hypothesis_assessment"
+        ],
+        "hypothesis_generation_limitations": hypothesis_result[
+            "hypothesis_generation_limitations"
+        ],
+        "progress": 100,
+        "current_stage": hypothesis_result["current_stage"],
     }

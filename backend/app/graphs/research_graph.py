@@ -10,6 +10,7 @@ from app.graphs.nodes import (
     detect_research_gaps,
     extract_research_knowledge_graph,
     extract_web_sources,
+    generate_research_hypotheses_node,
     generate_research_timeline_node,
     initialize_research,
     plan_research,
@@ -89,6 +90,11 @@ def build_research_graph():
         extract_research_knowledge_graph,
     )
 
+    graph.add_node(
+        "generate_research_hypotheses",
+        generate_research_hypotheses_node,
+    )
+
     graph.add_edge(
         START,
         "initialize_research",
@@ -156,6 +162,11 @@ def build_research_graph():
 
     graph.add_edge(
         "extract_research_knowledge_graph",
+        "generate_research_hypotheses",
+    )
+
+    graph.add_edge(
+        "generate_research_hypotheses",
         END,
     )
 

@@ -84,6 +84,12 @@ class ResearchState(TypedDict, total=False):
     knowledge_entity_count: int
     knowledge_relationship_count: int
 
+    # Hypothesis Generation
+    hypotheses: list[dict[str, Any]]
+    hypothesis_count: int
+    overall_hypothesis_assessment: str
+    hypothesis_generation_limitations: list[str]
+
     report: str
     citations: list[dict[str, Any]]
 
