@@ -1,0 +1,330 @@
+
+import uuid
+from types import SimpleNamespace
+
+import pytest
+
+from app.workers import research_tasks
+
+
+class FakeDatabase:
+    def __init__(self):
+        self.closed = False
+        self.rollback_called = False
+
+    def get(self, model, task_id):
+        return SimpleNamespace(
+            id=task_id,
+            topic="Artificial Intelligence",
+            depth="intermediate",
+            mode="deep",
+            output_language="english",
+            max_sources=10,
+            additional_instructions=None,
+        )
+
+    def rollback(self):
+        self.rollback_called = True
+
+    def close(self):
+        self.closed = True
+
+
+class FakeWorkerService:
+    def __init__(self, db):
+        self.db = db
+        self.cancelled = False
+        self.progress_updates = []
+        self.completed = False
+        self.failed = False
+
+    def start_task(self, task_id):
+        return True
+
+    def is_cancelled(self, task_id):
+        return self.cancelled
+
+    def update_progress(
+        self,
+        task_id,
+        progress,
+        message,
+        event_data=None,
+    ):
+        self.progress_updates.append(
+            {
+                "progress": progress,
+                "message": message,
+                "event_data": event_data,
+            }
+        )
+        return True
+
+    def complete_task(self, task_id, message):
+        self.completed = True
+        return True
+
+    def fail_task(
+        self,
+        task_id,
+        message,
+        event_data=None,
+    ):
+        self.failed = True
+        self.failure_message = message
+        self.failure_event_data = event_data
+        return True
+
+
+class FakeResearchResultRepository:
+    instances = []
+
+    def __init__(self, db):
+        self.db = db
+        self.saved_task_id = None
+        self.saved_result = None
+        self.__class__.instances.append(self)
+
+    def create_or_update(self, task_id, result):
+        self.saved_task_id = task_id
+        self.saved_result = result
+
+
+class FakeKnowledgeGraphPersistenceService:
+    instances = []
+
+    def __init__(self, db):
+        self.db = db
+        self.persist_arguments = None
+        self.__class__.instances.append(self)
+
+    def persist(
+        self,
+        task_id,
+        knowledge_entities,
+        knowledge_relationships,
+        source_summaries,
+        commit=True,
+    ):
+        self.persist_arguments = {
+            "task_id": task_id,
+            "knowledge_entities": knowledge_entities,
+            "knowledge_relationships": knowledge_relationships,
+            "source_summaries": source_summaries,
+            "commit": commit,
+        }
+
+        return {
+            "knowledge_entity_count": len(knowledge_entities),
+            "knowledge_relationship_count": len(
+                knowledge_relationships
+            ),
+            "knowledge_entity_evidence_count": 0,
+            "knowledge_relationship_evidence_count": 0,
+            "knowledge_evidence_count": 0,
+        }
+
+
+class FakeResearchGraph:
+    def __init__(self, states=None, error=None):
+        self.states = states or []
+        self.error = error
+        self.received_input = None
+        self.received_stream_mode = None
+
+    def stream(self, initial_state, stream_mode):
+        self.received_input = initial_state
+        self.received_stream_mode = stream_mode
+
+        if self.error is not None:
+            raise self.error
+
+        yield from self.states
+
+
+@pytest.fixture
+def worker_environment(monkeypatch):
+    task_id = uuid.uuid4()
+
+    db = FakeDatabase()
+    service = FakeWorkerService(db)
+
+    FakeResearchResultRepository.instances = []
+    FakeKnowledgeGraphPersistenceService.instances = []
+
+    monkeypatch.setattr(
+        research_tasks,
+        "SessionLocal",
+        lambda: db,
+    )
+
+    monkeypatch.setattr(
+        research_tasks,
+        "ResearchTaskWorkerService",
+        lambda session: service,
+    )
+
+    monkeypatch.setattr(
+        research_tasks,
+        "ResearchResultRepository",
+        FakeResearchResultRepository,
+    )
+
+    monkeypatch.setattr(
+        research_tasks,
+        "KnowledgeGraphPersistenceService",
+        FakeKnowledgeGraphPersistenceService,
+    )
+
+    return SimpleNamespace(
+        task_id=task_id,
+        db=db,
+        service=service,
+    )
+
+
+def test_worker_executes_graph_and_persists_results(
+    monkeypatch,
+    worker_environment,
+):
+    environment = worker_environment
+
+    graph_state = {
+        "task_id": str(environment.task_id),
+        "topic": "Artificial Intelligence",
+        "progress": 100,
+        "current_stage": "knowledge_graph_extraction_completed",
+        "findings": [
+            {"claim": "AI is widely used in research."}
+        ],
+        "source_summaries": [
+            {
+                "source_id": "source-1",
+                "title": "AI Research",
+                "url": "https://example.com/ai",
+            }
+        ],
+        "knowledge_entities": [
+            {
+                "canonical_name": "Artificial Intelligence",
+                "entity_type": "concept",
+            }
+        ],
+        "knowledge_relationships": [],
+    }
+
+    graph = FakeResearchGraph(states=[graph_state])
+
+    monkeypatch.setattr(
+        research_tasks,
+        "research_graph",
+        graph,
+    )
+
+    result = research_tasks.execute_research_task.run(
+        str(environment.task_id)
+    )
+
+    assert result["status"] == "completed"
+
+    assert graph.received_stream_mode == "values"
+
+    assert graph.received_input["topic"] == (
+        "Artificial Intelligence"
+    )
+
+    assert graph.received_input["depth"] == "intermediate"
+
+    assert environment.service.progress_updates[-1]["progress"] == 99
+
+    assert environment.service.completed is True
+    assert environment.service.failed is False
+
+    saved_result = FakeResearchResultRepository.instances[0]
+
+    assert saved_result.saved_task_id == environment.task_id
+    assert saved_result.saved_result["findings"] == (
+        graph_state["findings"]
+    )
+
+    graph_persistence = (
+        FakeKnowledgeGraphPersistenceService.instances[0]
+    )
+
+    assert graph_persistence.persist_arguments["commit"] is False
+
+    assert (
+        graph_persistence.persist_arguments["knowledge_entities"]
+        == graph_state["knowledge_entities"]
+    )
+
+    assert result["knowledge_graph"]["knowledge_entity_count"] == 1
+
+    assert environment.db.closed is True
+
+
+def test_worker_stops_when_task_is_cancelled(
+    monkeypatch,
+    worker_environment,
+):
+    environment = worker_environment
+    environment.service.cancelled = True
+
+    graph_state = {
+        "progress": 25,
+        "current_stage": "search_completed",
+    }
+
+    graph = FakeResearchGraph(states=[graph_state])
+
+    monkeypatch.setattr(
+        research_tasks,
+        "research_graph",
+        graph,
+    )
+
+    result = research_tasks.execute_research_task.run(
+        str(environment.task_id)
+    )
+
+    assert result["status"] == "cancelled"
+
+    assert environment.service.completed is False
+    assert environment.service.failed is False
+
+    assert FakeResearchResultRepository.instances == []
+    assert FakeKnowledgeGraphPersistenceService.instances == []
+
+    assert environment.db.closed is True
+
+
+def test_worker_marks_task_failed_when_graph_raises(
+    monkeypatch,
+    worker_environment,
+):
+    environment = worker_environment
+
+    graph = FakeResearchGraph(
+        error=RuntimeError("Simulated graph failure.")
+    )
+
+    monkeypatch.setattr(
+        research_tasks,
+        "research_graph",
+        graph,
+    )
+
+    with pytest.raises(
+        RuntimeError,
+        match="Simulated graph failure",
+    ):
+        research_tasks.execute_research_task.run(
+            str(environment.task_id)
+        )
+
+    assert environment.db.rollback_called is True
+
+    assert environment.service.failed is True
+    assert environment.service.completed is False
+
+    assert environment.db.closed is True

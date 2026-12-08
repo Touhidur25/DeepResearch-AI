@@ -8,6 +8,10 @@ from app.core.dependencies import get_current_active_user
 from app.db.session import get_db
 from app.models.user import User
 from app.schemas.research_task import ResearchTaskResponse
+from app.services.research_task_dispatch_service import (
+    ResearchTaskDispatchService,
+    TaskDispatchError,
+)
 from app.services.research_task_lifecycle_service import (
     InvalidTaskTransitionError,
     ResearchProjectNotFoundError as LifecycleProjectNotFoundError,
@@ -37,15 +41,13 @@ def queue_research_task(
     current_user: User = Depends(get_current_active_user),
     db: Session = Depends(get_db),
 ):
-    service = ResearchTaskLifecycleService(db)
+    service = ResearchTaskDispatchService(db)
 
     try:
-        return service.transition_task(
+        return service.queue_task(
             task_id=task_id,
             project_id=project_id,
             user_id=current_user.id,
-            new_status="queued",
-            message="Research task has been added to the queue.",
         )
 
     except LifecycleProjectNotFoundError as exc:
@@ -63,6 +65,12 @@ def queue_research_task(
     except InvalidTaskTransitionError as exc:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
+            detail=str(exc),
+        ) from exc
+
+    except TaskDispatchError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail=str(exc),
         ) from exc
 

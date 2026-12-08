@@ -1,3 +1,4 @@
+
 [project]
 name = "deepresearch-ai-backend"
 version = "0.1.0"
@@ -5,9 +6,12 @@ description = "Backend for DeepResearch AI - Autonomous Research and Intelligenc
 requires-python = ">=3.12,<3.13"
 dependencies = [
     "alembic",
+    "celery[redis]",
     "email-validator",
     "fastapi",
     "httpx",
+    "langchain-groq",
+    "langgraph",
     "psycopg[binary]",
     "pydantic-settings",
     "python-dotenv",
@@ -17,5 +21,6 @@ dependencies = [
     "redis",
     "sqlalchemy",
     "structlog",
+    "tavily-python",
     "uvicorn[standard]",
 ]
