@@ -3,6 +3,7 @@ from app.db.base import Base
 from app.models.knowledge_entity import KnowledgeEntity
 from app.models.knowledge_evidence import KnowledgeEvidence
 from app.models.knowledge_relationship import KnowledgeRelationship
+from app.models.research_debate import ResearchDebate
 from app.models.research_project import ResearchProject
 from app.models.research_result import ResearchResult
 from app.models.research_task import ResearchTask
@@ -17,6 +18,7 @@ __all__ = [
     "ResearchTask",
     "ResearchTaskEvent",
     "ResearchResult",
+    "ResearchDebate",
     "KnowledgeEntity",
     "KnowledgeRelationship",
     "KnowledgeEvidence",
