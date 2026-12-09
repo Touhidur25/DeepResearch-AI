@@ -1,4 +1,5 @@
 
+import logging
 import uuid
 from typing import Any
 
@@ -17,6 +18,12 @@ from app.services.research_task_worker_service import (
     ResearchTaskWorkerService,
 )
 from app.workers.celery_app import celery_app
+from app.workers.research_indexing_tasks import (
+    index_research_result_task,
+)
+
+
+logger = logging.getLogger(__name__)
 
 
 def _build_progress_message(state: dict[str, Any]) -> str:
@@ -57,12 +64,54 @@ def _build_progress_message(state: dict[str, Any]) -> str:
         "knowledge_graph_extraction_completed": (
             "Knowledge graph extraction completed."
         ),
+        "gap_recommendations_completed": (
+            "Research gap recommendations completed."
+        ),
     }
 
     return stage_messages.get(
         stage,
         stage.replace("_", " ").capitalize() + ".",
     )
+
+
+def _dispatch_research_indexing(
+    task_id: uuid.UUID,
+) -> dict[str, Any]:
+    """
+    Dispatch RAG indexing independently from research completion.
+
+    Dispatch failure must never change an already-completed
+    research task into a failed task.
+    """
+
+    try:
+        async_result = index_research_result_task.delay(
+            str(task_id)
+        )
+
+        return {
+            "status": "queued",
+            "celery_task_id": getattr(
+                async_result,
+                "id",
+                None,
+            ),
+        }
+
+    except Exception:
+        logger.exception(
+            "Failed to dispatch RAG indexing for research task %s.",
+            task_id,
+        )
+
+        return {
+            "status": "dispatch_failed",
+            "message": (
+                "Research completed successfully, but RAG indexing "
+                "could not be queued."
+            ),
+        }
 
 
 @celery_app.task(
@@ -82,6 +131,7 @@ def execute_research_task(self, task_id: str) -> dict:
     5. Persists the complete research result.
     6. Persists the knowledge graph.
     7. Marks the task completed atomically with persistence.
+    8. Dispatches independent RAG indexing after completion.
     """
 
     parsed_task_id = uuid.UUID(task_id)
@@ -230,7 +280,9 @@ def execute_research_task(self, task_id: str) -> dict:
         # task status and completion event in one transaction.
         completed = service.complete_task(
             task_id=parsed_task_id,
-            message="Research completed and results were saved successfully.",
+            message=(
+                "Research completed and results were saved successfully."
+            ),
         )
 
         if not completed:
@@ -251,11 +303,19 @@ def execute_research_task(self, task_id: str) -> dict:
                 ),
             }
 
+        # The research task is already committed as completed.
+        # RAG indexing runs independently and cannot fail the
+        # completed research task.
+        indexing_dispatch = _dispatch_research_indexing(
+            parsed_task_id
+        )
+
         return {
             "task_id": task_id,
             "status": "completed",
             "message": "Research completed successfully.",
             "knowledge_graph": knowledge_graph_counts,
+            "rag_indexing": indexing_dispatch,
         }
 
     except Exception:

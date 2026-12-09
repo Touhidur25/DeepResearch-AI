@@ -176,6 +176,14 @@ def worker_environment(monkeypatch):
         FakeKnowledgeGraphPersistenceService,
     )
 
+    monkeypatch.setattr(
+        research_tasks.index_research_result_task,
+        "delay",
+        lambda task_id: SimpleNamespace(
+            id="fake-indexing-task-id"
+        ),
+    )
+
     return SimpleNamespace(
         task_id=task_id,
         db=db,
@@ -260,6 +268,13 @@ def test_worker_executes_graph_and_persists_results(
 
     assert result["knowledge_graph"]["knowledge_entity_count"] == 1
 
+    assert result["rag_indexing"]["status"] == "queued"
+
+    assert (
+        result["rag_indexing"]["celery_task_id"]
+        == "fake-indexing-task-id"
+    )
+
     assert environment.db.closed is True
 
 
@@ -327,4 +342,52 @@ def test_worker_marks_task_failed_when_graph_raises(
     assert environment.service.failed is True
     assert environment.service.completed is False
 
+    assert environment.db.closed is True
+
+
+def test_indexing_dispatch_failure_does_not_fail_completed_research(
+    monkeypatch,
+    worker_environment,
+):
+    environment = worker_environment
+
+    graph_state = {
+        "task_id": str(environment.task_id),
+        "topic": "Artificial Intelligence",
+        "progress": 100,
+        "current_stage": "gap_recommendations_completed",
+        "source_summaries": [],
+        "knowledge_entities": [],
+        "knowledge_relationships": [],
+    }
+
+    graph = FakeResearchGraph(states=[graph_state])
+
+    monkeypatch.setattr(
+        research_tasks,
+        "research_graph",
+        graph,
+    )
+
+    def fail_dispatch(task_id):
+        raise RuntimeError("Redis is unavailable.")
+
+    monkeypatch.setattr(
+        research_tasks.index_research_result_task,
+        "delay",
+        fail_dispatch,
+    )
+
+    result = research_tasks.execute_research_task.run(
+        str(environment.task_id)
+    )
+
+    assert result["status"] == "completed"
+
+    assert result["rag_indexing"]["status"] == "dispatch_failed"
+
+    assert environment.service.completed is True
+    assert environment.service.failed is False
+
+    assert environment.db.rollback_called is False
     assert environment.db.closed is True

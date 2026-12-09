@@ -1,4 +1,6 @@
 
+import json
+
 from app.agents.analyzer import generate_research_analysis
 from app.agents.assessor import assess_research_sources
 from app.agents.comparison_engine import analyze_comparison
@@ -6,6 +8,9 @@ from app.agents.evidence_confidence_analyzer import (
     analyze_evidence_confidence,
 )
 from app.agents.extractor import extract_research_sources
+from app.agents.gap_recommendation_agent import (
+    generate_gap_recommendations,
+)
 from app.agents.hypothesis_generator import (
     generate_research_hypotheses,
 )
@@ -146,6 +151,12 @@ def initialize_research(
         "hypothesis_count": 0,
         "overall_hypothesis_assessment": "",
         "hypothesis_generation_limitations": [],
+
+        # Research Gap Recommendations
+        "research_gap_recommendations": [],
+        "research_gap_recommendation_count": 0,
+        "overall_gap_recommendation_assessment": "",
+        "gap_recommendation_limitations": [],
 
         "report": "",
         "citations": [],
@@ -354,4 +365,68 @@ def generate_research_hypotheses_node(
         ],
         "progress": 100,
         "current_stage": hypothesis_result["current_stage"],
+    }
+
+
+def generate_research_gap_recommendations_node(
+    state: ResearchState,
+) -> dict:
+    """Generate prioritized recommendations from validated research gaps."""
+
+    research_gap_analysis = {
+        "unanswered_questions": state.get(
+            "unanswered_questions",
+            [],
+        ),
+        "evidence_gaps": state.get(
+            "evidence_gaps",
+            [],
+        ),
+        "understudied_areas": state.get(
+            "understudied_areas",
+            [],
+        ),
+        "methodological_gaps": state.get(
+            "methodological_gaps",
+            [],
+        ),
+    }
+
+    source_context = json.dumps(
+        {
+            "source_summaries": state.get(
+                "source_summaries",
+                [],
+            )[:12],
+            "verified_findings": state.get(
+                "verified_findings",
+                [],
+            )[:12],
+        },
+        ensure_ascii=False,
+        default=str,
+    )[:10000]
+
+    recommendation_result = generate_gap_recommendations(
+        research_topic=state.get("topic", ""),
+        research_gap_analysis=research_gap_analysis,
+        hypotheses=state.get("hypotheses", []),
+        source_context=source_context,
+    )
+
+    return {
+        "research_gap_recommendations": recommendation_result[
+            "research_gap_recommendations"
+        ],
+        "research_gap_recommendation_count": recommendation_result[
+            "research_gap_recommendation_count"
+        ],
+        "overall_gap_recommendation_assessment": recommendation_result[
+            "overall_gap_recommendation_assessment"
+        ],
+        "gap_recommendation_limitations": recommendation_result[
+            "gap_recommendation_limitations"
+        ],
+        "progress": 100,
+        "current_stage": "gap_recommendations_completed",
     }

@@ -11,6 +11,7 @@ celery_app = Celery(
     include=[
         "app.workers.health_tasks",
         "app.workers.research_tasks",
+        "app.workers.research_indexing_tasks",
     ],
 )
 

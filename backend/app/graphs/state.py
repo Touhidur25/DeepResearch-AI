@@ -90,6 +90,12 @@ class ResearchState(TypedDict, total=False):
     overall_hypothesis_assessment: str
     hypothesis_generation_limitations: list[str]
 
+    # Research Gap Recommendations
+    research_gap_recommendations: list[dict[str, Any]]
+    research_gap_recommendation_count: int
+    overall_gap_recommendation_assessment: str
+    gap_recommendation_limitations: list[str]
+
     report: str
     citations: list[dict[str, Any]]
 
