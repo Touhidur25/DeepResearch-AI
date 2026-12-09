@@ -12,6 +12,7 @@ celery_app = Celery(
         "app.workers.health_tasks",
         "app.workers.research_tasks",
         "app.workers.research_indexing_tasks",
+        "app.workers.research_memory_tasks",
     ],
 )
 

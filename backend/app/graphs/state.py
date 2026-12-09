@@ -4,12 +4,26 @@ from typing import Any, TypedDict
 
 class ResearchState(TypedDict, total=False):
     task_id: str
+    project_id: str
     topic: str
     depth: str
     mode: str
     output_language: str
     max_sources: int
     additional_instructions: str | None
+
+    # Persistent project memory context
+    project_memory_context: list[dict[str, Any]]
+    project_memory_count: int
+
+    # Follow-up research context
+    follow_up_context: dict[str, Any]
+    is_follow_up: bool
+
+    # Follow-up research comparison
+    follow_up_comparison: dict[str, Any]
+    follow_up_comparison_completed: bool
+    follow_up_comparison_error: str
 
     research_questions: list[str]
     subtopics: list[str]

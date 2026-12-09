@@ -7,6 +7,7 @@ from app.graphs.nodes import (
     analyze_research_pros_and_cons,
     analyze_research_sources,
     classify_and_assess_sources,
+    compare_follow_up_research_node,
     detect_research_gaps,
     extract_research_knowledge_graph,
     extract_web_sources,
@@ -101,6 +102,11 @@ def build_research_graph():
         generate_research_gap_recommendations_node,
     )
 
+    graph.add_node(
+        "compare_follow_up_research",
+        compare_follow_up_research_node,
+    )
+
     graph.add_edge(
         START,
         "initialize_research",
@@ -178,6 +184,11 @@ def build_research_graph():
 
     graph.add_edge(
         "generate_research_gap_recommendations",
+        "compare_follow_up_research",
+    )
+
+    graph.add_edge(
+        "compare_follow_up_research",
         END,
     )
 

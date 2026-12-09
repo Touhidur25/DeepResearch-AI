@@ -5,6 +5,12 @@
 .env.example
 !**/.env.example
 
+# Database backups and dumps
+backups/
+*.dump
+*.sql.gz
+*.backup
+
 # Python
 __pycache__/
 *.py[cod]

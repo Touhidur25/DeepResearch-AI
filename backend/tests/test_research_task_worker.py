@@ -15,6 +15,7 @@ class FakeDatabase:
     def get(self, model, task_id):
         return SimpleNamespace(
             id=task_id,
+            project_id=uuid.uuid4(),
             topic="Artificial Intelligence",
             depth="intermediate",
             mode="deep",
@@ -125,6 +126,31 @@ class FakeKnowledgeGraphPersistenceService:
         }
 
 
+class FakeResearchMemoryRetrievalService:
+    instances = []
+    memories = []
+    error = None
+
+    def __init__(self, db):
+        self.db = db
+        self.__class__.instances.append(self)
+
+    def retrieve_project_memories(
+        self,
+        project_id,
+        topic,
+        limit=8,
+    ):
+        self.project_id = project_id
+        self.topic = topic
+        self.limit = limit
+
+        if self.error is not None:
+            raise self.error
+
+        return self.memories
+
+
 class FakeResearchGraph:
     def __init__(self, states=None, error=None):
         self.states = states or []
@@ -151,6 +177,9 @@ def worker_environment(monkeypatch):
 
     FakeResearchResultRepository.instances = []
     FakeKnowledgeGraphPersistenceService.instances = []
+    FakeResearchMemoryRetrievalService.instances = []
+    FakeResearchMemoryRetrievalService.memories = []
+    FakeResearchMemoryRetrievalService.error = None
 
     monkeypatch.setattr(
         research_tasks,
@@ -177,10 +206,24 @@ def worker_environment(monkeypatch):
     )
 
     monkeypatch.setattr(
+        research_tasks,
+        "ResearchMemoryRetrievalService",
+        FakeResearchMemoryRetrievalService,
+    )
+
+    monkeypatch.setattr(
         research_tasks.index_research_result_task,
         "delay",
         lambda task_id: SimpleNamespace(
-            id="fake-indexing-task-id"
+            id="fake-rag-indexing-task-id"
+        ),
+    )
+
+    monkeypatch.setattr(
+        research_tasks.index_research_memory_task,
+        "delay",
+        lambda task_id: SimpleNamespace(
+            id="fake-memory-indexing-task-id"
         ),
     )
 
@@ -196,6 +239,20 @@ def test_worker_executes_graph_and_persists_results(
     worker_environment,
 ):
     environment = worker_environment
+
+    memory_context = [
+        {
+            "memory_id": str(uuid.uuid4()),
+            "memory_type": "finding",
+            "content": "Previous verified AI research finding.",
+            "confidence": 0.95,
+            "similarity": 0.82,
+            "source_references": [],
+            "source_task_id": str(uuid.uuid4()),
+        }
+    ]
+
+    FakeResearchMemoryRetrievalService.memories = memory_context
 
     graph_state = {
         "task_id": str(environment.task_id),
@@ -243,6 +300,19 @@ def test_worker_executes_graph_and_persists_results(
 
     assert graph.received_input["depth"] == "intermediate"
 
+    assert graph.received_input["project_memory_context"] == (
+        memory_context
+    )
+
+    assert graph.received_input["project_memory_count"] == 1
+
+    retrieval_service = (
+        FakeResearchMemoryRetrievalService.instances[0]
+    )
+
+    assert retrieval_service.topic == "Artificial Intelligence"
+    assert retrieval_service.limit == 8
+
     assert environment.service.progress_updates[-1]["progress"] == 99
 
     assert environment.service.completed is True
@@ -269,12 +339,60 @@ def test_worker_executes_graph_and_persists_results(
     assert result["knowledge_graph"]["knowledge_entity_count"] == 1
 
     assert result["rag_indexing"]["status"] == "queued"
-
     assert (
         result["rag_indexing"]["celery_task_id"]
-        == "fake-indexing-task-id"
+        == "fake-rag-indexing-task-id"
     )
 
+    assert result["memory_indexing"]["status"] == "queued"
+    assert (
+        result["memory_indexing"]["celery_task_id"]
+        == "fake-memory-indexing-task-id"
+    )
+
+    assert result["project_memory_count"] == 1
+    assert environment.db.closed is True
+
+
+def test_worker_continues_without_memories_when_retrieval_fails(
+    monkeypatch,
+    worker_environment,
+):
+    environment = worker_environment
+
+    FakeResearchMemoryRetrievalService.error = RuntimeError(
+        "Simulated memory retrieval failure."
+    )
+
+    graph_state = {
+        "task_id": str(environment.task_id),
+        "topic": "Artificial Intelligence",
+        "progress": 100,
+        "current_stage": "gap_recommendations_completed",
+        "source_summaries": [],
+        "knowledge_entities": [],
+        "knowledge_relationships": [],
+    }
+
+    graph = FakeResearchGraph(states=[graph_state])
+
+    monkeypatch.setattr(
+        research_tasks,
+        "research_graph",
+        graph,
+    )
+
+    result = research_tasks.execute_research_task.run(
+        str(environment.task_id)
+    )
+
+    assert result["status"] == "completed"
+    assert graph.received_input["project_memory_context"] == []
+    assert graph.received_input["project_memory_count"] == 0
+    assert result["project_memory_count"] == 0
+
+    assert environment.service.completed is True
+    assert environment.service.failed is False
     assert environment.db.closed is True
 
 
@@ -345,7 +463,7 @@ def test_worker_marks_task_failed_when_graph_raises(
     assert environment.db.closed is True
 
 
-def test_indexing_dispatch_failure_does_not_fail_completed_research(
+def test_rag_dispatch_failure_does_not_fail_completed_research(
     monkeypatch,
     worker_environment,
 ):
@@ -369,13 +487,13 @@ def test_indexing_dispatch_failure_does_not_fail_completed_research(
         graph,
     )
 
-    def fail_dispatch(task_id):
+    def fail_rag_dispatch(task_id):
         raise RuntimeError("Redis is unavailable.")
 
     monkeypatch.setattr(
         research_tasks.index_research_result_task,
         "delay",
-        fail_dispatch,
+        fail_rag_dispatch,
     )
 
     result = research_tasks.execute_research_task.run(
@@ -385,6 +503,56 @@ def test_indexing_dispatch_failure_does_not_fail_completed_research(
     assert result["status"] == "completed"
 
     assert result["rag_indexing"]["status"] == "dispatch_failed"
+    assert result["memory_indexing"]["status"] == "queued"
+
+    assert environment.service.completed is True
+    assert environment.service.failed is False
+
+    assert environment.db.rollback_called is False
+    assert environment.db.closed is True
+
+
+def test_memory_dispatch_failure_does_not_fail_completed_research(
+    monkeypatch,
+    worker_environment,
+):
+    environment = worker_environment
+
+    graph_state = {
+        "task_id": str(environment.task_id),
+        "topic": "Artificial Intelligence",
+        "progress": 100,
+        "current_stage": "gap_recommendations_completed",
+        "source_summaries": [],
+        "knowledge_entities": [],
+        "knowledge_relationships": [],
+    }
+
+    graph = FakeResearchGraph(states=[graph_state])
+
+    monkeypatch.setattr(
+        research_tasks,
+        "research_graph",
+        graph,
+    )
+
+    def fail_memory_dispatch(task_id):
+        raise RuntimeError("Memory queue is unavailable.")
+
+    monkeypatch.setattr(
+        research_tasks.index_research_memory_task,
+        "delay",
+        fail_memory_dispatch,
+    )
+
+    result = research_tasks.execute_research_task.run(
+        str(environment.task_id)
+    )
+
+    assert result["status"] == "completed"
+
+    assert result["rag_indexing"]["status"] == "queued"
+    assert result["memory_indexing"]["status"] == "dispatch_failed"
 
     assert environment.service.completed is True
     assert environment.service.failed is False

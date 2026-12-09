@@ -8,6 +8,9 @@ from app.agents.evidence_confidence_analyzer import (
     analyze_evidence_confidence,
 )
 from app.agents.extractor import extract_research_sources
+from app.agents.follow_up_comparison import (
+    compare_follow_up_research,
+)
 from app.agents.gap_recommendation_agent import (
     generate_gap_recommendations,
 )
@@ -157,6 +160,11 @@ def initialize_research(
         "research_gap_recommendation_count": 0,
         "overall_gap_recommendation_assessment": "",
         "gap_recommendation_limitations": [],
+
+        # Follow-up research comparison
+        "follow_up_comparison": {},
+        "follow_up_comparison_completed": False,
+        "follow_up_comparison_error": "",
 
         "report": "",
         "citations": [],
@@ -429,4 +437,25 @@ def generate_research_gap_recommendations_node(
         ],
         "progress": 100,
         "current_stage": "gap_recommendations_completed",
+    }
+
+
+def compare_follow_up_research_node(
+    state: ResearchState,
+) -> dict:
+    """Compare current follow-up findings with original research."""
+
+    if not state.get("is_follow_up", False):
+        return {
+            "follow_up_comparison": {},
+            "follow_up_comparison_completed": False,
+            "follow_up_comparison_error": "",
+        }
+
+    comparison_result = compare_follow_up_research(state)
+
+    return {
+        **comparison_result,
+        "progress": 100,
+        "current_stage": "follow_up_comparison_completed",
     }
