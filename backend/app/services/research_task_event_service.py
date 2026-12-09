@@ -130,3 +130,45 @@ class ResearchTaskEventService:
             )
 
         return event
+
+    def get_events_after(
+        self,
+        task_id: uuid.UUID,
+        project_id: uuid.UUID,
+        user_id: uuid.UUID,
+        last_event_id: uuid.UUID | None = None,
+        limit: int = 100,
+    ) -> tuple[list[ResearchTaskEvent], str]:
+        """
+        Retrieve persisted events after the supplied cursor.
+
+        Returns:
+            A tuple containing the events and current task status.
+        """
+
+        task = self._validate_task_ownership(
+            task_id=task_id,
+            project_id=project_id,
+            user_id=user_id,
+        )
+
+        cursor = None
+
+        if last_event_id is not None:
+            cursor = self.event_repository.get_by_id(
+                event_id=last_event_id,
+                task_id=task_id,
+            )
+
+            if cursor is None:
+                raise ResearchTaskEventNotFoundError(
+                    "Last-Event-ID does not belong to this research task."
+                )
+
+        events = self.event_repository.get_after(
+            task_id=task_id,
+            cursor=cursor,
+            limit=limit,
+        )
+
+        return events, task.status

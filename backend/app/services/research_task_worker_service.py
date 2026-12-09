@@ -5,6 +5,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.models.research_task import ResearchTask
+from app.models.research_task_event import ResearchTaskEvent
 from app.repositories.research_task_event_repository import (
     ResearchTaskEventRepository,
 )
@@ -65,7 +66,13 @@ class ResearchTaskWorkerService:
         event_data: dict | None = None,
     ) -> bool:
         """
-        Update progress only while the task is running.
+        Update task progress and persist meaningful progress events.
+
+        A progress event is created when:
+        - The overall progress percentage increases.
+        - The percentage stays the same but the progress metadata changes.
+
+        Identical snapshots are skipped to avoid duplicate events.
         """
 
         if (
@@ -97,8 +104,39 @@ class ResearchTaskWorkerService:
                 )
 
             if progress == task.progress:
-                self.db.rollback()
-                return True
+                # Preserve the original behavior when no metadata
+                # is provided: equal progress does not create an event.
+                if event_data is None:
+                    self.db.rollback()
+                    return True
+
+                latest_event_statement = (
+                    select(ResearchTaskEvent)
+                    .where(
+                        ResearchTaskEvent.task_id == task.id,
+                        ResearchTaskEvent.event_type == "progress_updated",
+                    )
+                    .order_by(
+                        ResearchTaskEvent.created_at.desc(),
+                        ResearchTaskEvent.id.desc(),
+                    )
+                    .limit(1)
+                )
+
+                latest_event = self.db.scalar(
+                    latest_event_statement
+                )
+
+                # Skip only when the latest progress snapshot is
+                # identical in percentage, message and metadata.
+                if (
+                    latest_event is not None
+                    and latest_event.progress == progress
+                    and latest_event.message == message
+                    and latest_event.event_data == event_data
+                ):
+                    self.db.rollback()
+                    return True
 
             task.progress = progress
 

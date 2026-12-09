@@ -4,6 +4,7 @@ from app.models.follow_up_research import FollowUpResearch
 from app.models.knowledge_entity import KnowledgeEntity
 from app.models.knowledge_evidence import KnowledgeEvidence
 from app.models.knowledge_relationship import KnowledgeRelationship
+from app.models.research_agent_run import ResearchAgentRun
 from app.models.research_chunk import ResearchChunk
 from app.models.research_debate import ResearchDebate
 from app.models.research_memory import ResearchMemory
@@ -25,6 +26,7 @@ __all__ = [
     "ResearchDebate",
     "FollowUpResearch",
     "ResearchTaskEvent",
+    "ResearchAgentRun",
     "KnowledgeEntity",
     "KnowledgeRelationship",
     "KnowledgeEvidence",

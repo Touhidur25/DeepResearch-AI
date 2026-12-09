@@ -20,6 +20,9 @@ from app.services.knowledge_graph_persistence_service import (
 from app.services.research_memory_retrieval_service import (
     ResearchMemoryRetrievalService,
 )
+from app.services.research_progress_service import (
+    build_progress_event_data,
+)
 from app.services.research_task_worker_service import (
     ResearchTaskWorkerService,
 )
@@ -491,7 +494,7 @@ def execute_research_task(self, task_id: str) -> dict:
     2. Retrieves project memories.
     3. Retrieves original research context for follow-up tasks.
     4. Executes the research graph with available context.
-    5. Streams progress updates into task events.
+    5. Streams detailed progress updates into task events.
     6. Checks cancellation between graph nodes.
     7. Persists the complete research result.
     8. Persists the knowledge graph.
@@ -585,15 +588,16 @@ def execute_research_task(self, task_id: str) -> dict:
                 progress = min(max(graph_progress, 0), 99)
 
                 if progress > 0:
+                    progress_event_data = build_progress_event_data(
+                        state=state,
+                        worker_task_id=worker_task_id,
+                    )
+
                     updated = service.update_progress(
                         task_id=parsed_task_id,
                         progress=progress,
                         message=_build_progress_message(state),
-                        event_data={
-                            "worker_task_id": worker_task_id,
-                            "current_stage": state.get("current_stage"),
-                            "graph_progress": graph_progress,
-                        },
+                        event_data=progress_event_data,
                     )
 
                     if not updated:
@@ -601,7 +605,9 @@ def execute_research_task(self, task_id: str) -> dict:
                             return {
                                 "task_id": task_id,
                                 "status": "cancelled",
-                                "message": "Research task was cancelled.",
+                                "message": (
+                                    "Research task was cancelled."
+                                ),
                             }
 
                         raise RuntimeError(

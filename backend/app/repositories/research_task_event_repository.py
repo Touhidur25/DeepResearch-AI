@@ -1,7 +1,7 @@
 
 import uuid
 
-from sqlalchemy import select
+from sqlalchemy import and_, or_, select
 from sqlalchemy.orm import Session
 
 from app.models.research_task_event import ResearchTaskEvent
@@ -27,9 +27,6 @@ class ResearchTaskEventRepository:
     ) -> ResearchTaskEvent:
         """
         Add an event without committing the transaction.
-
-        This allows task updates and event creation
-        to be committed atomically by the service layer.
         """
 
         event = ResearchTaskEvent(
@@ -86,8 +83,51 @@ class ResearchTaskEventRepository:
         statement = (
             select(ResearchTaskEvent)
             .where(ResearchTaskEvent.task_id == task_id)
-            .order_by(ResearchTaskEvent.created_at.asc())
+            .order_by(
+                ResearchTaskEvent.created_at.asc(),
+                ResearchTaskEvent.id.asc(),
+            )
             .offset(offset)
+            .limit(limit)
+        )
+
+        return list(self.db.scalars(statement).all())
+
+    def get_after(
+        self,
+        task_id: uuid.UUID,
+        cursor: ResearchTaskEvent | None = None,
+        limit: int = 100,
+    ) -> list[ResearchTaskEvent]:
+        """
+        Retrieve events after a previously delivered event.
+
+        Both created_at and id are used as cursor fields so events
+        sharing the same timestamp can still be replayed safely.
+        """
+
+        statement = select(ResearchTaskEvent).where(
+            ResearchTaskEvent.task_id == task_id
+        )
+
+        if cursor is not None:
+            statement = statement.where(
+                or_(
+                    ResearchTaskEvent.created_at > cursor.created_at,
+                    and_(
+                        ResearchTaskEvent.created_at
+                        == cursor.created_at,
+                        ResearchTaskEvent.id > cursor.id,
+                    ),
+                )
+            )
+
+        statement = (
+            statement
+            .order_by(
+                ResearchTaskEvent.created_at.asc(),
+                ResearchTaskEvent.id.asc(),
+            )
             .limit(limit)
         )
 
