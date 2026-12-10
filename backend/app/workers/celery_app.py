@@ -1,5 +1,6 @@
 
 from celery import Celery
+from celery.schedules import crontab
 
 from app.core.config import settings
 
@@ -13,6 +14,7 @@ celery_app = Celery(
         "app.workers.research_tasks",
         "app.workers.research_indexing_tasks",
         "app.workers.research_memory_tasks",
+        "app.workers.research_update_tasks",
     ],
 )
 
@@ -28,4 +30,10 @@ celery_app.conf.update(
     worker_prefetch_multiplier=1,
     result_expires=3600,
     broker_connection_retry_on_startup=True,
+    beat_schedule={
+        "dispatch-due-research-update-monitors": {
+            "task": "workers.dispatch_due_research_update_monitors",
+            "schedule": 60.0,
+        },
+    },
 )

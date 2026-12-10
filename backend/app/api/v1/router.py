@@ -27,6 +27,9 @@ from app.api.v1.routes.research_debates import (
 from app.api.v1.routes.research_history import (
     router as research_history_router,
 )
+from app.api.v1.routes.research_library import (
+    router as research_library_router,
+)
 from app.api.v1.routes.research_memories import (
     router as research_memories_router,
 )
@@ -44,6 +47,9 @@ from app.api.v1.routes.research_task_events import (
 )
 from app.api.v1.routes.research_task_lifecycle import (
     router as research_task_lifecycle_router,
+)
+from app.api.v1.routes.research_updates import (
+    router as research_updates_router,
 )
 from app.api.v1.routes.source_explorer import (
     router as source_explorer_router,
@@ -73,3 +79,5 @@ api_router.include_router(research_conversations_router)
 api_router.include_router(citation_explorer_router)
 api_router.include_router(source_explorer_router)
 api_router.include_router(research_history_router)
+api_router.include_router(research_library_router)
+api_router.include_router(research_updates_router)
