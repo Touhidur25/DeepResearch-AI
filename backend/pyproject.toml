@@ -25,3 +25,8 @@ dependencies = [
     "tavily-python",
     "uvicorn[standard]",
 ]
+
+[dependency-groups]
+dev = [
+    "pytest>=9.2.0",
+]
