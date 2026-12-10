@@ -196,12 +196,26 @@ def plan_research(
 def search_web_sources(
     state: ResearchState,
 ) -> dict:
-    search_result = search_research_sources(state)
+    # Academic search is enabled only for actual graph execution.
+    search_state = {
+        **state,
+        "include_academic_papers": True,
+    }
+
+    search_result = search_research_sources(search_state)
 
     return {
         "sources": search_result["sources"],
         "search_errors": search_result["search_errors"],
         "source_count": search_result["source_count"],
+        "academic_paper_count": search_result.get(
+            "academic_paper_count",
+            0,
+        ),
+        "academic_search_errors": search_result.get(
+            "academic_search_errors",
+            {},
+        ),
         "progress": 25,
         "current_stage": "search_completed",
     }

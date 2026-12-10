@@ -11,7 +11,9 @@ from sqlalchemy import (
     Text,
     Uuid,
     func,
+    text,
 )
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.base import Base
@@ -96,6 +98,13 @@ class ResearchTask(Base):
     additional_instructions: Mapped[str | None] = mapped_column(
         Text,
         nullable=True,
+    )
+
+    custom_urls: Mapped[list[str]] = mapped_column(
+        JSONB,
+        default=list,
+        server_default=text("'[]'::jsonb"),
+        nullable=False,
     )
 
     status: Mapped[str] = mapped_column(

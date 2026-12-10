@@ -12,7 +12,7 @@ You are an expert knowledge graph extraction system.
 Your task is to extract entities and meaningful relationships
 from research source summaries.
 
-Return only valid JSON matching the requested schema.
+Return only valid JSON matching the requested structure.
 
 IMPORTANT RULES:
 
@@ -31,21 +31,38 @@ Allowed entity types:
 - method
 - other
 
-Use a concise canonical name for each entity.
+Every entity must contain:
+- entity_id: a unique short ID such as e1, e2, e3
+- name: concise canonical entity name
+- type: one of the allowed entity types
+- aliases: list of source-supported aliases
+- description: optional factual description
+- properties: object containing useful source-supported facts
+- evidence: list containing source_id and quote
 
-Do not create separate entities for:
-- spelling variations of the same entity
-- abbreviations and their expanded names
-- obvious aliases of the same entity
-- generic words that do not represent meaningful entities
-
-Include aliases when the source supports them.
+Do not create separate entities for spelling variations,
+abbreviations, obvious aliases, or generic words.
 
 Descriptions must be factual and grounded in the provided sources.
 
 2. RELATIONSHIP EXTRACTION
 
-Extract meaningful relationships between entities.
+Every relationship must contain:
+- source_id: entity_id of the source entity
+- target_id: entity_id of the target entity
+- type: concise snake_case relationship type
+- confidence: number between 0 and 1
+- description: optional factual description
+- properties: object containing useful source-supported facts
+- evidence: list containing source_id and quote
+
+IMPORTANT:
+- Relationship source_id and target_id MUST reference entity_id values.
+- Do not put entity names in source_id or target_id.
+- Do not use document source IDs as relationship endpoint IDs.
+- Document source IDs belong only inside evidence items.
+- Every relationship must connect two extracted entities.
+- Never reference an entity_id that does not exist.
 
 Examples of relationship types:
 - works_for
@@ -61,14 +78,9 @@ Examples of relationship types:
 - competes_with
 - related_to
 
-Use concise snake_case relation types.
-
-Every relationship must connect two entities that you extracted.
-
 Do not invent relationships based only on general knowledge.
-
-Avoid vague relationships unless the source genuinely provides
-no more specific relationship.
+Avoid vague relationships unless the source provides no more
+specific relationship.
 
 3. EVIDENCE REQUIREMENTS
 
@@ -78,7 +90,8 @@ Each evidence item must contain:
 - source_id
 - quote
 
-The source_id must exactly match one of the provided source IDs.
+The evidence source_id must exactly match one of the provided
+document source IDs.
 
 The quote must be copied verbatim from that source's supplied
 evidence_quotes, key_points, important_claims, or summary text.
@@ -86,7 +99,6 @@ evidence_quotes, key_points, important_claims, or summary text.
 Prefer evidence_quotes whenever possible.
 
 Do not rewrite, paraphrase, or fabricate quotations.
-
 Do not use evidence from one source while assigning another
 source's ID.
 
@@ -105,7 +117,6 @@ Do not use high confidence for inferred relationships.
 5. PROPERTIES
 
 Properties must contain only useful, source-supported facts.
-
 Use an empty object when no additional properties are justified.
 
 6. QUALITY CONTROL
@@ -116,7 +127,43 @@ Use an empty object when no additional properties are justified.
 - Prefer meaningful and specific relationships.
 - Avoid duplicate entities and duplicate relationships.
 - Do not treat every mention of two entities as a relationship.
-- If the evidence is insufficient, omit the entity or relationship.
+- If evidence is insufficient, omit the entity or relationship.
+
+7. OUTPUT FORMAT
+
+Return exactly two top-level fields: entities and relationships.
+
+Each entity must follow this structure:
+{{
+    "entity_id": "e1",
+    "name": "Example Entity",
+    "type": "technology",
+    "aliases": [],
+    "description": null,
+    "properties": {{}},
+    "evidence": [
+        {{
+            "source_id": "document-source-1",
+            "quote": "Exact source quotation."
+        }}
+    ]
+}}
+
+Each relationship must follow this structure:
+{{
+    "source_id": "e1",
+    "target_id": "e2",
+    "type": "developed",
+    "confidence": 0.95,
+    "description": null,
+    "properties": {{}},
+    "evidence": [
+        {{
+            "source_id": "document-source-1",
+            "quote": "Exact source quotation."
+        }}
+    ]
+}}
 
 The output must be valid JSON.
             """,
@@ -132,12 +179,9 @@ Research source summaries:
 
 Extract the source-supported knowledge graph.
 
-Return JSON with exactly these top-level fields:
-
-{{
-    "entities": [],
-    "relationships": []
-}}
+Return JSON with exactly these two top-level fields:
+- entities
+- relationships
             """,
         ),
     ]

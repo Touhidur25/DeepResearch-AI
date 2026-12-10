@@ -9,6 +9,7 @@ from app.models.research_chunk import ResearchChunk
 from app.models.research_conversation import ResearchConversation
 from app.models.research_conversation_message import ResearchConversationMessage
 from app.models.research_debate import ResearchDebate
+from app.models.research_document import ResearchDocument
 from app.models.research_library_item import ResearchLibraryItem
 from app.models.research_memory import ResearchMemory
 from app.models.research_project import ResearchProject
@@ -40,4 +41,5 @@ __all__ = [
     "ResearchLibraryItem",
     "ResearchUpdateMonitor",
     "ResearchUpdateItem",
+    "ResearchDocument",
 ]

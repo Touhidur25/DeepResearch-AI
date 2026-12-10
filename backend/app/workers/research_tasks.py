@@ -553,6 +553,7 @@ def execute_research_task(self, task_id: str) -> dict:
             "additional_instructions": (
                 task.additional_instructions
             ),
+            "custom_urls": task.custom_urls or [],
             "project_memory_context": project_memory_context,
             "project_memory_count": len(
                 project_memory_context

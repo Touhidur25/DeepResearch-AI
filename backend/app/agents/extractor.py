@@ -63,6 +63,9 @@ def extract_research_sources(
     Failed basic extractions are retried using advanced mode.
 
     Deep mode uses advanced extraction directly.
+
+    Sources that already contain successfully extracted content
+    are preserved without calling Tavily again.
     """
 
     sources = state.get("sources") or []
@@ -84,10 +87,29 @@ def extract_research_sources(
         if source.get("url")
     }
 
-    urls = list(source_by_url.keys())
-
     extracted_by_url: dict[str, dict[str, Any]] = {}
     failed_by_url: dict[str, str] = {}
+
+    urls: list[str] = []
+
+    for url, source in source_by_url.items():
+        existing_content = source.get("extracted_content")
+
+        if (
+            isinstance(existing_content, str)
+            and existing_content.strip()
+            and source.get("extraction_status") == "success"
+        ):
+            extracted_by_url[url] = {
+                "content": existing_content,
+                "extract_depth": (
+                    source.get("extraction_depth")
+                    or "pre_extracted"
+                ),
+            }
+
+        else:
+            urls.append(url)
 
     # Tavily accepts at most 20 URLs per request.
     batches = [
@@ -216,9 +238,6 @@ def extract_research_sources(
             }
 
         processed_sources.append(processed_source)
-
-        # Preserve the original search metadata and add
-        # extraction information to the source record.
         updated_sources.append(processed_source)
 
     successful_count = sum(

@@ -29,7 +29,13 @@ class FakeDatabase:
             output_language="english",
             max_sources=10,
             additional_instructions=None,
+            custom_urls=[],
         )
+
+    def scalar(self, statement):
+        # These worker tests execute normal research tasks.
+        # Normal tasks do not have a follow-up relationship.
+        return None
 
     def rollback(self):
         self.rollback_called = True

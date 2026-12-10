@@ -24,6 +24,7 @@ class ResearchTaskRepository:
         output_language: str,
         max_sources: int,
         additional_instructions: str | None = None,
+        custom_urls: list[str] | None = None,
     ) -> ResearchTask:
         task = ResearchTask(
             project_id=project_id,
@@ -33,6 +34,7 @@ class ResearchTaskRepository:
             output_language=output_language,
             max_sources=max_sources,
             additional_instructions=additional_instructions,
+            custom_urls=custom_urls or [],
         )
 
         self.db.add(task)
@@ -49,29 +51,6 @@ class ResearchTaskRepository:
         statement = select(ResearchTask).where(
             ResearchTask.id == task_id,
             ResearchTask.project_id == project_id,
-        )
-
-        return self.db.scalar(statement)
-
-    def get_by_id_for_update(
-        self,
-        task_id: uuid.UUID,
-        project_id: uuid.UUID,
-    ) -> ResearchTask | None:
-        """
-        Retrieve a task with a database row-level lock.
-
-        This prevents concurrent lifecycle updates from
-        modifying the same task simultaneously.
-        """
-
-        statement = (
-            select(ResearchTask)
-            .where(
-                ResearchTask.id == task_id,
-                ResearchTask.project_id == project_id,
-            )
-            .with_for_update()
         )
 
         return self.db.scalar(statement)

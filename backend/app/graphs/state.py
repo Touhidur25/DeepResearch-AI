@@ -12,6 +12,11 @@ class ResearchState(TypedDict, total=False):
     max_sources: int
     additional_instructions: str | None
 
+    # Custom URL Research
+    custom_urls: list[str]
+    custom_url_count: int
+    failed_custom_url_count: int
+
     # Persistent project memory context
     project_memory_context: list[dict[str, Any]]
     project_memory_count: int

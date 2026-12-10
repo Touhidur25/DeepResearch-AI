@@ -70,6 +70,8 @@ class ExtractedKnowledgeEntity(BaseModel):
         if "entity_type" not in value and "type" in value:
             value["entity_type"] = value["type"]
 
+        # Entity IDs are used only to resolve relationships.
+        value.pop("entity_id", None)
         value.pop("canonical_name", None)
         value.pop("type", None)
         value.pop("id", None)
@@ -149,6 +151,8 @@ class ExtractedKnowledgeRelationship(BaseModel):
             "target": "target_entity",
             "subject": "source_entity",
             "object": "target_entity",
+            "source_id": "source_entity",
+            "target_id": "target_entity",
             "source_entity_id": "source_entity",
             "target_entity_id": "target_entity",
             "entity1_id": "source_entity",
@@ -162,10 +166,6 @@ class ExtractedKnowledgeRelationship(BaseModel):
                 value[new_name] = value[old_name]
 
             value.pop(old_name, None)
-
-        # This identifies the source document, not an entity.
-        # Evidence source IDs remain inside evidence[].
-        value.pop("source_id", None)
 
         return value
 
@@ -237,10 +237,14 @@ class KnowledgeGraphExtraction(BaseModel):
                 name,
             ).strip()
 
-            entity_id = entity.get("id")
+            entity_ids = [
+                entity.get("entity_id"),
+                entity.get("id"),
+            ]
 
-            if isinstance(entity_id, str) and entity_id.strip():
-                entity_lookup[entity_id.strip()] = canonical_name
+            for entity_id in entity_ids:
+                if isinstance(entity_id, str) and entity_id.strip():
+                    entity_lookup[entity_id.strip()] = canonical_name
 
             entity_lookup[canonical_name] = canonical_name
 
@@ -267,8 +271,11 @@ class KnowledgeGraphExtraction(BaseModel):
                     relationship.get(
                         "entity1_id",
                         relationship.get(
-                            "source",
-                            relationship.get("subject"),
+                            "source_id",
+                            relationship.get(
+                                "source",
+                                relationship.get("subject"),
+                            ),
                         ),
                     ),
                 ),
@@ -305,6 +312,14 @@ class KnowledgeGraphExtraction(BaseModel):
 
             relationship["source_entity"] = source
             relationship["target_entity"] = target
+
+            # Remove the original ID fields after resolving them.
+            relationship.pop("source_id", None)
+            relationship.pop("target_id", None)
+            relationship.pop("source_entity_id", None)
+            relationship.pop("target_entity_id", None)
+            relationship.pop("entity1_id", None)
+            relationship.pop("entity2_id", None)
 
             normalized_relationships.append(relationship)
 

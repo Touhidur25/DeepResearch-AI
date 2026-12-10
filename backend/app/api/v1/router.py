@@ -1,6 +1,9 @@
 
 from fastapi import APIRouter
 
+from app.api.v1.routes.academic_papers import (
+    router as academic_papers_router,
+)
 from app.api.v1.routes.auth import router as auth_router
 from app.api.v1.routes.citation_explorer import (
     router as citation_explorer_router,
@@ -23,6 +26,9 @@ from app.api.v1.routes.research_conversations import (
 )
 from app.api.v1.routes.research_debates import (
     router as research_debates_router,
+)
+from app.api.v1.routes.research_documents import (
+    router as research_documents_router,
 )
 from app.api.v1.routes.research_history import (
     router as research_history_router,
@@ -81,3 +87,5 @@ api_router.include_router(source_explorer_router)
 api_router.include_router(research_history_router)
 api_router.include_router(research_library_router)
 api_router.include_router(research_updates_router)
+api_router.include_router(research_documents_router)
+api_router.include_router(academic_papers_router)

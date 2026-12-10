@@ -58,6 +58,7 @@ class ResearchTaskService:
             output_language=task_data.output_language,
             max_sources=task_data.max_sources,
             additional_instructions=task_data.additional_instructions,
+            custom_urls=task_data.custom_urls,
         )
 
     def get_tasks(

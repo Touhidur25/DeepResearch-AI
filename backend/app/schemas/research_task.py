@@ -2,6 +2,7 @@
 import uuid
 from datetime import datetime
 from typing import Literal
+from urllib.parse import urlsplit
 
 from pydantic import (
     BaseModel,
@@ -33,6 +34,64 @@ ResearchTaskStatus = Literal[
 ]
 
 
+def _validate_custom_urls(value: list[str]) -> list[str]:
+    if len(value) > 10:
+        raise ValueError("A maximum of 10 custom URLs is allowed.")
+
+    normalized_urls: list[str] = []
+    seen: set[str] = set()
+
+    for raw_url in value:
+        if not isinstance(raw_url, str):
+            raise ValueError("Every custom URL must be a string.")
+
+        url = raw_url.strip()
+
+        if not url:
+            raise ValueError("Custom URLs cannot be empty.")
+
+        if len(url) > 2048:
+            raise ValueError(
+                "Each custom URL must not exceed 2048 characters."
+            )
+
+        try:
+            parsed = urlsplit(url)
+        except ValueError as exc:
+            raise ValueError("Invalid custom URL.") from exc
+
+        if parsed.scheme.lower() not in {"http", "https"}:
+            raise ValueError(
+                "Custom URLs must use HTTP or HTTPS."
+            )
+
+        if not parsed.hostname:
+            raise ValueError("Custom URL hostname is required.")
+
+        if parsed.username is not None or parsed.password is not None:
+            raise ValueError(
+                "Custom URLs cannot contain credentials."
+            )
+
+        try:
+            port = parsed.port
+        except ValueError as exc:
+            raise ValueError("Invalid custom URL port.") from exc
+
+        if port is not None and port not in {80, 443}:
+            raise ValueError(
+                "Custom URLs may only use ports 80 and 443."
+            )
+
+        normalized = url.rstrip("/")
+
+        if normalized not in seen:
+            seen.add(normalized)
+            normalized_urls.append(url)
+
+    return normalized_urls
+
+
 class ResearchTaskCreate(BaseModel):
     topic: str = Field(min_length=5, max_length=500)
 
@@ -47,6 +106,11 @@ class ResearchTaskCreate(BaseModel):
     additional_instructions: str | None = Field(
         default=None,
         max_length=5000,
+    )
+
+    custom_urls: list[str] = Field(
+        default_factory=list,
+        max_length=10,
     )
 
     @field_validator("topic")
@@ -74,6 +138,11 @@ class ResearchTaskCreate(BaseModel):
 
         return value or None
 
+    @field_validator("custom_urls")
+    @classmethod
+    def validate_urls(cls, value: list[str]) -> list[str]:
+        return _validate_custom_urls(value)
+
 
 class ResearchTaskUpdate(BaseModel):
     topic: str | None = Field(
@@ -99,6 +168,11 @@ class ResearchTaskUpdate(BaseModel):
         max_length=5000,
     )
 
+    custom_urls: list[str] | None = Field(
+        default=None,
+        max_length=10,
+    )
+
     @model_validator(mode="before")
     @classmethod
     def reject_null_required_fields(cls, data):
@@ -109,6 +183,7 @@ class ResearchTaskUpdate(BaseModel):
                 "mode",
                 "output_language",
                 "max_sources",
+                "custom_urls",
             )
 
             for field in non_nullable_fields:
@@ -147,6 +222,17 @@ class ResearchTaskUpdate(BaseModel):
 
         return value or None
 
+    @field_validator("custom_urls")
+    @classmethod
+    def validate_urls(
+        cls,
+        value: list[str] | None,
+    ) -> list[str] | None:
+        if value is None:
+            return None
+
+        return _validate_custom_urls(value)
+
 
 class ResearchTaskResponse(BaseModel):
     id: uuid.UUID
@@ -157,6 +243,7 @@ class ResearchTaskResponse(BaseModel):
     output_language: ResearchLanguage
     max_sources: int
     additional_instructions: str | None
+    custom_urls: list[str] = Field(default_factory=list)
     status: ResearchTaskStatus
     progress: int
     created_at: datetime
